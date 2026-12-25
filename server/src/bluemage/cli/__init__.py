@@ -5,6 +5,7 @@ import typer
 
 from bluemage.cli.client import ApiClient
 from bluemage.config import get_settings
+from bluemage.db import migrate
 from bluemage.db.session import create_session_factory
 from bluemage.main import create_app
 from bluemage.seed import seed_demo
@@ -14,10 +15,12 @@ project_app = typer.Typer(help="Manage projects")
 case_app = typer.Typer(help="Manage test cases")
 run_app = typer.Typer(help="Inspect and import runs")
 plan_app = typer.Typer(help="Manage test plans")
+db_app = typer.Typer(help="Manage the database")
 app.add_typer(project_app, name="project")
 app.add_typer(case_app, name="case")
 app.add_typer(run_app, name="run")
 app.add_typer(plan_app, name="plan")
+app.add_typer(db_app, name="db")
 
 
 @project_app.command("create")
@@ -145,6 +148,31 @@ def plan_show(plan_id: str) -> None:
     typer.echo(f"{plan['name']}  status={plan['status']}  cases={plan['case_count']}")
     for case in api.get(f"/api/plans/{plan_id}/cases"):
         typer.echo(f"  {case['case_key']:<12} {case['execution_type']:<10} {case['title']}")
+
+
+@app.command("serve")
+def serve(
+    host: str = typer.Option("127.0.0.1", help="Interface to bind; 0.0.0.0 for all"),
+    port: int = typer.Option(8000, help="Port to listen on"),
+    reload: bool = typer.Option(False, help="Restart on code changes (development)"),
+) -> None:
+    """Run the API, and the dashboard when one is bundled or BLUEMAGE_FRONTEND_DIST is set."""
+    import uvicorn
+
+    uvicorn.run("bluemage.main:create_app", factory=True, host=host, port=port, reload=reload)
+
+
+@db_app.command("upgrade")
+def db_upgrade(
+    database_url: str = typer.Option(
+        None, help="Defaults to BLUEMAGE_DATABASE_URL, then sqlite:///./bluemage.db"
+    ),
+    revision: str = typer.Option("head", help="Alembic revision to migrate to"),
+) -> None:
+    """Create or migrate the database schema."""
+    url = database_url or get_settings().database_url
+    migrate.upgrade(url, revision)
+    typer.echo(f"database at {revision}")
 
 
 @app.command("openapi")

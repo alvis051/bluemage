@@ -1,4 +1,5 @@
 import pytest
+import sqlalchemy
 from bluemage.cli import app
 from bluemage.cli import client as client_module
 from typer.testing import CliRunner
@@ -79,3 +80,31 @@ def test_plan_show_reports_the_case_snapshot(cli, client):
     assert result.exit_code == 0
     assert "CHK-1" in result.output
     assert "Coupon applies" in result.output
+
+
+def test_db_upgrade_creates_the_schema_without_alembic_ini(tmp_path, monkeypatch):
+    # An installed wheel has no alembic.ini, so the CLI configures Alembic itself.
+    monkeypatch.delenv("BLUEMAGE_DATABASE_URL", raising=False)
+    monkeypatch.chdir(tmp_path)
+    url = f"sqlite:///{tmp_path / 'fresh.db'}"
+
+    result = CliRunner().invoke(app, ["db", "upgrade", "--database-url", url])
+
+    assert result.exit_code == 0, result.output
+    tables = set(sqlalchemy.inspect(sqlalchemy.create_engine(url)).get_table_names())
+    assert {"alembic_version", "projects"} <= tables
+
+
+def test_serve_runs_the_app_factory_under_uvicorn(monkeypatch):
+    calls = []
+    monkeypatch.setattr("uvicorn.run", lambda *args, **kwargs: calls.append((args, kwargs)))
+
+    result = CliRunner().invoke(app, ["serve", "--host", "0.0.0.0", "--port", "9001"])
+
+    assert result.exit_code == 0, result.output
+    assert calls == [
+        (
+            ("bluemage.main:create_app",),
+            {"factory": True, "host": "0.0.0.0", "port": 9001, "reload": False},
+        )
+    ]
