@@ -78,3 +78,26 @@ def test_a_missing_static_asset_returns_the_error_contract(tmp_path):
     assert response.status_code == 404
     body = response.json()
     assert set(body) == {"code", "message", "details"}
+
+
+def test_the_bundled_dashboard_is_served_when_no_dist_is_configured(tmp_path, monkeypatch):
+    # A wheel ships the built dashboard inside the package, so `pip install bluemage`
+    # serves the full app with no BLUEMAGE_FRONTEND_DIST.
+    monkeypatch.setattr("bluemage.main.BUNDLED_DASHBOARD", build_dist(tmp_path))
+    settings = Settings(database_url=f"sqlite:///{tmp_path / 'app.db'}", frontend_dist=None)
+    with TestClient(create_app(settings)) as client:
+        response = client.get("/runs/anything")
+
+    assert response.status_code == 200
+    assert "Blue Mage" in response.text
+
+
+def test_a_configured_dist_wins_over_the_bundled_dashboard(tmp_path, monkeypatch):
+    bundled = tmp_path / "bundled"
+    bundled.mkdir()
+    (bundled / "index.html").write_text("bundled")
+    monkeypatch.setattr("bluemage.main.BUNDLED_DASHBOARD", bundled)
+    dist = build_dist(tmp_path)
+    settings = Settings(database_url=f"sqlite:///{tmp_path / 'app.db'}", frontend_dist=str(dist))
+    with TestClient(create_app(settings)) as client:
+        assert "Blue Mage" in client.get("/").text

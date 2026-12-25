@@ -20,9 +20,9 @@ export default defineConfig({
   webServer: {
     command: [
       `rm -f ${DB}`,
-      "uv run alembic -c server/alembic.ini upgrade head",
+      "uv run bluemage db upgrade",
       "uv run bluemage seed",
-      `uv run uvicorn bluemage.main:create_app --factory --port ${PORT}`,
+      `uv run bluemage serve --port ${PORT}`,
     ].join(" && "),
     cwd: "..",
     url: `http://127.0.0.1:${PORT}/health`,
