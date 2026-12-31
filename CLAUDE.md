@@ -12,10 +12,11 @@ make hooks                   # install pre-commit (ruff check + format on commit
 make test                    # uv run pytest -v   (all three packages)
 make cov                     # tests with coverage; fails under the floor in pyproject.toml
 make lint / make fmt         # ruff check . / ruff format .
-make dev                     # API with reload on :8000 (SQLite ./bluemage.db)
-make seed                    # alembic upgrade head + demo data
+make dev                     # bluemage serve --reload on :8000 (SQLite ./bluemage.db)
+make seed                    # bluemage db upgrade + demo data
 make types                   # regenerate frontend/src/api/schema.d.ts from the backend OpenAPI
 make e2e                     # build UI, then Playwright specs against a real server + DB
+make package                 # build all wheels (dashboard bundled), then smoke-test them installed in a clean venv
 ```
 
 Single test: `uv run pytest server/tests/unit/test_flakiness.py::test_name -v`
@@ -27,7 +28,7 @@ New migration: `uv run alembic -c server/alembic.ini revision --autogenerate -m 
 ## Architecture
 
 **Three Python packages, one ingestion path.**
-- `server/` (`bluemage`): FastAPI app built by the factory `bluemage.main:create_app` (always run uvicorn with `--factory`). Also the `bluemage` Typer CLI (`bluemage.cli`), which is mostly a thin HTTP client over the API (`cli/client.py`), plus `bluemage seed` / `bluemage openapi`.
+- `server/` (`bluemage`): FastAPI app built by the factory `bluemage.main:create_app`; `bluemage serve` runs it under uvicorn with `factory=True`. Also the `bluemage` Typer CLI (`bluemage.cli`), which is mostly a thin HTTP client over the API (`cli/client.py`), plus local commands: `serve`, `db upgrade` (configures Alembic in code, since an installed wheel has no `alembic.ini`), `seed` and `openapi`.
 - `plugin/` (`pytest-bluemage`): pytest plugin registered via the `pytest11` entry point. `@pytest.mark.case("CHK-1")` links a test to a case; `--bluemage-url`/`--bluemage-offline` report results; `--bluemage-cases=KEY,...` deselects everything not marked with one of those keys.
 - `worker/` (`bluemage-worker`, with a CLI of the same name): polls the runner protocol, clones the repo, runs the project's test command with `--bluemage-cases` appended, reads the plugin's offline results file, and reports back.
 
@@ -47,6 +48,8 @@ Every result source (plugin upload, JUnit import, runner worker) ends up in `Ing
 **Runner:** no scheduler. `RunnerService.claim` sweeps expired leases first, then claims the oldest queued job with a compare-and-swap `UPDATE ... WHERE status='queued'` (portable across SQLite/Postgres, no `SKIP LOCKED`). The runner endpoints return 503 unless `BLUEMAGE_RUNNER_TOKEN` is set, and require `Authorization: Bearer <token>`.
 
 **Database:** SQLite for now (`BLUEMAGE_DATABASE_URL`, default `sqlite:///./bluemage.db`). Foreign keys are turned on per connection in `db/session.py`. Timestamps use the `UTCDateTime` type in `db/base.py` so they come back tz-aware from SQLite; use `utcnow()`, not naive datetimes. Migrations use `render_as_batch=True` (SQLite ALTER limits), and `BLUEMAGE_DATABASE_URL` overrides the URL in `alembic.ini`.
+
+**Packaging:** the three packages are released together under one version, Apache-2.0. Each package dir carries a copy of the root `LICENSE` (hatchling skips symlinks; CI checks they match). `scripts/build-dist.sh` copies `frontend/dist` into `server/src/bluemage/dashboard/` (gitignored, packaged via hatch `artifacts`), and `create_app` serves that bundled dashboard when `BLUEMAGE_FRONTEND_DIST` is unset. `scripts/smoke-dist.sh` tests the installed wheels, not the source tree; CI's `package` job runs both.
 
 **Settings:** `pydantic-settings`, prefix `BLUEMAGE_` (`database_url`, `frontend_dist`, `runner_token`), also read from `.env`. When `BLUEMAGE_FRONTEND_DIST` points at a built `frontend/dist`, the API serves the SPA itself, with a catch-all route registered last that still returns JSON 404s for unknown `/api/*` paths.
 

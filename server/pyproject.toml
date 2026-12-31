@@ -2,6 +2,24 @@
 name = "bluemage"
 version = "0.1.0"
 requires-python = ">=3.12"
+description = "The Blue Mage server, CLI and dashboard: a system of record for test cases, runs and results"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "alvis051" }]
+keywords = ["testing", "test-management", "qa", "pytest", "junit", "fastapi"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Web Environment",
+    "Framework :: FastAPI",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Software Development :: Testing",
+]
 dependencies = [
     "fastapi>=0.115",
     "uvicorn>=0.32",
@@ -13,12 +31,23 @@ dependencies = [
     "typer>=0.15",
 ]
 
+[project.urls]
+Homepage = "https://github.com/alvis051/bluemage"
+Source = "https://github.com/alvis051/bluemage"
+Issues = "https://github.com/alvis051/bluemage/issues"
+Changelog = "https://github.com/alvis051/bluemage/releases"
+
 [project.scripts]
 bluemage = "bluemage.cli:app"
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
+
+[tool.hatch.build]
+# The built dashboard is copied in by scripts/build-dist.sh and is gitignored, so it has
+# to be listed to be packaged.
+artifacts = ["src/bluemage/dashboard/**"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/bluemage"]

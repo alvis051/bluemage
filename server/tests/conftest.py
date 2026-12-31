@@ -11,6 +11,13 @@ from sqlalchemy.orm import Session
 from starlette.testclient import TestClient
 
 
+@pytest.fixture(autouse=True)
+def no_bundled_dashboard(monkeypatch, tmp_path):
+    """A dashboard copied in by `make package` would add a catch-all route that shadows
+    routes tests add after create_app. Tests that want one patch it back themselves."""
+    monkeypatch.setattr("bluemage.main.BUNDLED_DASHBOARD", tmp_path / "no-bundled-dashboard")
+
+
 @pytest.fixture
 def settings(tmp_path) -> Settings:
     return Settings(database_url=f"sqlite:///{tmp_path / 'test.db'}")

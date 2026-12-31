@@ -1,4 +1,4 @@
-.PHONY: install hooks dev test cov lint fmt migrate seed demo types ui build-ui e2e serve
+.PHONY: install hooks dev test cov lint fmt package migrate seed demo types ui build-ui e2e serve
 
 install:
 	uv sync
@@ -7,7 +7,7 @@ hooks:
 	uv run pre-commit install
 
 dev:
-	uv run uvicorn bluemage.main:create_app --factory --reload
+	uv run bluemage serve --reload
 
 test:
 	uv run pytest -v
@@ -22,7 +22,7 @@ fmt:
 	uv run ruff format .
 
 migrate:
-	uv run alembic -c server/alembic.ini upgrade head
+	uv run bluemage db upgrade
 
 seed: migrate
 	uv run bluemage seed
@@ -44,4 +44,8 @@ e2e: build-ui
 	cd frontend && npm run test:e2e
 
 serve: build-ui migrate
-	BLUEMAGE_FRONTEND_DIST=frontend/dist uv run uvicorn bluemage.main:create_app --factory --port 8000
+	BLUEMAGE_FRONTEND_DIST=frontend/dist uv run bluemage serve
+
+package:
+	scripts/build-dist.sh
+	scripts/smoke-dist.sh

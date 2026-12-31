@@ -2,13 +2,35 @@
 name = "bluemage-worker"
 version = "0.1.0"
 requires-python = ">=3.12"
+description = "The Blue Mage runner: claims jobs, runs the project's tests, reports results back"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "alvis051" }]
+keywords = ["testing", "ci", "runner", "test-management"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Software Development :: Testing",
+]
 dependencies = ["httpx>=0.28", "typer>=0.15"]
+
+[project.urls]
+Homepage = "https://github.com/alvis051/bluemage"
+Source = "https://github.com/alvis051/bluemage"
+Issues = "https://github.com/alvis051/bluemage/issues"
+Changelog = "https://github.com/alvis051/bluemage/releases"
 
 [project.scripts]
 bluemage-worker = "bluemage_worker.cli:app"
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]

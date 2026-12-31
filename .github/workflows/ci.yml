@@ -29,6 +29,8 @@ jobs:
       - run: uv sync --all-extras --dev
       - run: uv run ruff check .
       - run: uv run ruff format --check .
+      - name: Each package ships the root LICENSE
+        run: for d in server plugin worker; do cmp LICENSE "$d/LICENSE"; done
 
       - name: Tests, with a coverage floor
         run: >-
@@ -49,10 +51,31 @@ jobs:
 
       - name: Smoke — migrate and seed
         run: |
-          uv run alembic -c server/alembic.ini upgrade head
+          uv run bluemage db upgrade
           uv run bluemage seed
         env:
           BLUEMAGE_DATABASE_URL: sqlite:///./ci.db
+
+  package:
+    # Build the wheels exactly as a release would, then test the installed artifact.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: scripts/build-dist.sh
+      - run: uv tool run twine check --strict dist/*
+      - run: scripts/smoke-dist.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
 
   frontend:
     runs-on: ubuntu-latest
