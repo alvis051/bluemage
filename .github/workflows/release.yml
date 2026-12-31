@@ -1,0 +1,105 @@
+name: Release
+
+# Every push to main updates the release PR. Merging that PR tags the release, reruns CI
+# on it, and publishes the exact files CI built and smoke-tested. See docs/releasing.md.
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  # Not workflow-ref: CI, called below, computes its group from this workflow's name.
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # tag and GitHub Release
+      pull-requests: write # the release PR
+      issues: write # its labels
+      actions: write # start CI on the release PR
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+
+      # A PR opened with GITHUB_TOKEN doesn't trigger CI, but a workflow_dispatch does.
+      - name: Run CI on the release PR
+        if: steps.release.outputs.prs_created == 'true'
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ fromJSON(steps.release.outputs.pr || '{}').headBranchName }}
+
+  ci:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  # One environment per package: PyPI allows one pending publisher per repo + workflow +
+  # environment, and this way each upload token covers a single project.
+  testpypi:
+    needs: [release-please, ci]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: &packages
+        include:
+          - { project: bluemage, dist: bluemage }
+          - { project: pytest-bluemage, dist: pytest_bluemage }
+          - { project: bluemage-worker, dist: bluemage_worker }
+    environment:
+      name: testpypi-${{ matrix.project }}
+      url: https://test.pypi.org/project/${{ matrix.project }}/
+    permissions:
+      id-token: write
+    steps: &publish
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: all
+      - name: Pick this package's files, which must match the release version
+        run: |
+          mkdir dist
+          cp "all/$DIST-$VERSION-py3-none-any.whl" "all/$DIST-$VERSION.tar.gz" dist/
+        env:
+          DIST: ${{ matrix.dist }}
+          VERSION: ${{ needs.release-please.outputs.version }}
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          repository-url: ${{ github.job == 'testpypi' && 'https://test.pypi.org/legacy/' || 'https://upload.pypi.org/legacy/' }}
+          skip-existing: true # so a failed publish can be rerun
+
+  pypi:
+    needs: [release-please, testpypi]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: *packages
+    environment:
+      name: pypi-${{ matrix.project }}
+      url: https://pypi.org/project/${{ matrix.project }}/
+    permissions:
+      id-token: write
+    steps: *publish
+
+  github-release:
+    needs: [release-please, pypi]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - run: gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}

@@ -51,6 +51,8 @@ Every result source (plugin upload, JUnit import, runner worker) ends up in `Ing
 
 **Packaging:** the three packages are released together under one version, Apache-2.0. Each package dir carries a copy of the root `LICENSE` (hatchling skips symlinks; CI checks they match). `scripts/build-dist.sh` copies `frontend/dist` into `server/src/bluemage/dashboard/` (gitignored, packaged via hatch `artifacts`), and `create_app` serves that bundled dashboard when `BLUEMAGE_FRONTEND_DIST` is unset. `scripts/smoke-dist.sh` tests the installed wheels, not the source tree; CI's `package` job runs both.
 
+**Releases:** release-please (`release-please-config.json`) keeps one shared version in the three `pyproject.toml`s and `uv.lock`; don't bump versions by hand. Commit types decide the bump, so use conventional commits. Merging its PR runs `.github/workflows/release.yml`, which publishes the files CI built. A new package needs an entry in the config and in the workflow's matrix. See `docs/releasing.md`.
+
 **Settings:** `pydantic-settings`, prefix `BLUEMAGE_` (`database_url`, `frontend_dist`, `runner_token`), also read from `.env`. When `BLUEMAGE_FRONTEND_DIST` points at a built `frontend/dist`, the API serves the SPA itself, with a catch-all route registered last that still returns JSON 404s for unknown `/api/*` paths.
 
 **Frontend:** React 18 + Vite + TanStack Query + react-router. `src/api/schema.d.ts` is generated (don't hand-edit); `types.ts`/`queries.ts` build on it. The Vite dev server proxies `/api` to `127.0.0.1:8000`. Playwright (`playwright.config.ts`) rebuilds and seeds `e2e.db`, then serves the built SPA from FastAPI on port 8123, so the specs assert against `bluemage seed` data.
